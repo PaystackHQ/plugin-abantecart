@@ -4,4 +4,12 @@
         <key>text_title</key>
         <value><![CDATA[Master Card, Visa and Verve (Processed securely by Paystack)<br/><img src="extensions/paystack_payments/image/paystack.png" alt="Pay with Paystack" />]]></value>
     </definition>
+    <definition>
+        <key>error_payment_unconfirmed</key>
+        <value><![CDATA[We could not confirm your payment. If you were charged, please contact us before paying again.]]></value>
+    </definition>
+    <definition>
+        <key>error_payment_window</key>
+        <value><![CDATA[The payment window could not be loaded. Please check your connection and try again.]]></value>
+    </definition>
 </definitions>
