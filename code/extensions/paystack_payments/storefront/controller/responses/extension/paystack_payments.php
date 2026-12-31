@@ -322,6 +322,16 @@ class ControllerResponsesExtensionPaystackPayments extends AController{
         if (!$order_info) {
             return 'the order does not exist';
         }
+        // a test payment costs nothing, so it must not settle an order due another way or in a live store
+        if ($this->is_test_payment($payment)) {
+            if ($order_info['payment_method_key'] !== 'paystack_payments') {
+                return 'it is a test payment and the order uses another payment method';
+            }
+            $store_id = $this->config->get('current_store_id') ?? $this->config->get('config_store_id');
+            if ((int)$order_info['store_id'] !== (int)$store_id) {
+                return 'it is a test payment and the order belongs to another store';
+            }
+        }
 
         $currency = isset($payment->currency) ? $payment->currency : '';
         if (!is_string($currency) || $currency === '' || strcasecmp($currency, (string)$order_info['currency']) !== 0) {
@@ -341,6 +351,13 @@ class ControllerResponsesExtensionPaystackPayments extends AController{
         }
 
         return '';
+    }
+
+    // Paystack's own answer first, as test keys can sit in the live fields
+    private function is_test_payment($payment){
+        return isset($payment->domain)
+            ? $payment->domain === 'test'
+            : $this->config->get('paystack_sandbox') == 'test';
     }
 
     private function to_int($value){

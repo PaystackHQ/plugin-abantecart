@@ -377,6 +377,8 @@ class Orders
             'currency' => $currency,
             'value' => (string)$value,
             'order_status_id' => (string)$status,
+            'payment_method_key' => 'paystack_payments',
+            'store_id' => '0',
             'shipping_iso_code_2' => 'NG',
             'telephone' => '0800',
             'email' => 'buyer@example.com',
@@ -711,6 +713,46 @@ refused('requested_amount above amount', 100, ['requested_amount' => 5000000]);
 refused('requested_amount below order total', 5000000, ['requested_amount' => 100]);
 refused('missing amount', null, ['requested_amount' => 0], '0.0000');
 refused('amount not an integer', '5000000.5');
+
+// a test payment only settles an order placed with Paystack; a live one is real money whatever the order says
+foreach ([['bank_transfer', 0], ['bank_transfer', 1], ['', 1]] as [$method, $status]) {
+    foreach (['test', 'live'] as $keys) {
+        $label = "$keys payment, order method '$method', status $status";
+        $s = shop('50000.0000', $status);
+        orders($s)->rows[5]['payment_method_key'] = $method;
+        $s->get('config')->values['paystack_sandbox'] = $keys;
+        paid(REF, 5000000);
+        $target = pay($s);
+        if ($keys === 'live') {
+            same('2', orders($s)->status(5), "$label: paid");
+            continue;
+        }
+        same('checkout/cart', $target, "$label: target");
+        untouched($s, $label);
+        same(['Paystack payment not applied: '.REF], messages(), "$label: merchant told");
+    }
+}
+
+// [mode, domain, order method, order store, current store, paid?]
+foreach ([
+    ['live', 'test', 'bank_transfer', 0, null, false],
+    ['live', 'test', 'paystack_payments', 0, null, true],
+    ['test', 'live', 'bank_transfer', 0, null, true],
+    ['live', 'live', 'bank_transfer', 0, null, true],
+    ['test', 'test', 'paystack_payments', 0, 1, false],
+    ['test', 'test', 'paystack_payments', 1, 1, true],
+    ['live', 'live', 'paystack_payments', 0, 1, true],
+] as [$keys, $domain, $method, $orderStore, $store, $isPaid]) {
+    $label = "$keys mode, $domain payment, method $method, order store $orderStore, current store ".var_export($store, true);
+    $s = shop();
+    orders($s)->rows[5]['payment_method_key'] = $method;
+    orders($s)->rows[5]['store_id'] = (string)$orderStore;
+    $s->get('config')->values['paystack_sandbox'] = $keys;
+    $s->get('config')->values['current_store_id'] = $store;
+    paid(REF, 5000000, ['domain' => $domain]);
+    pay($s);
+    same($isPaid ? '2' : '0', orders($s)->status(5), $label);
+}
 
 function accepted($label, $amount, $extra = [], $total = '50000.0000')
 {
